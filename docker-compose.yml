@@ -134,6 +134,13 @@ services:
       MLFLOW_S3_ENDPOINT_URL: http://seaweedfs:8333
       AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
       AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+      # Serveur de modèles compatible OpenAI pour les exemples GenAI, vide par défaut
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_JUDGE: ${LLM_JUDGE:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      # LiteLLM télécharge sinon sa table de prix à chaque import
+      LITELLM_LOCAL_MODEL_COST_MAP: "True"
     volumes:
       # Montage des exemples pour développement live
       # Note: pas de :ro pour permettre la création de fichiers temporaires (artefacts)
@@ -201,6 +208,9 @@ services:
       AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
       AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
       # Seulement pour servir l'assistant LLM de genai_example.py, et recevoir ses traces
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://localhost:11434/v1}
       MLFLOW_EXPERIMENT_NAME: genai-assistant
     # --env-manager local : les dépendances sont celles de l'image, verrouillées
@@ -256,12 +266,25 @@ services:
       MLFLOW_SERVER_ALLOWED_HOSTS: mlflow:5000,localhost:*,127.0.0.1:*
       # Exécuteur de tâches du serveur (évaluation en ligne des traces) : plus
       # de 1 Gio de RAM pour une fonction que le tutoriel n'utilise pas
-      MLFLOW_SERVER_ENABLE_JOB_EXECUTION: "false"
+      MLFLOW_SERVER_ENABLE_JOB_EXECUTION: ${MLFLOW_SERVER_ENABLE_JOB_EXECUTION:-false}
+      # Passerelle vers les modèles : phrase qui chiffre les clés gardées en base. Par défaut,
+      # seules les adresses https publiques sont acceptées (voir .env.example)
+      MLFLOW_CRYPTO_KEK_PASSPHRASE: ${MLFLOW_CRYPTO_KEK_PASSPHRASE:-}
+      MLFLOW_GATEWAY_API_BASE_ALLOWED_SCHEMES: ${MLFLOW_GATEWAY_API_BASE_ALLOWED_SCHEMES:-https}
+      MLFLOW_GATEWAY_API_BASE_ALLOW_PRIVATE_IPS: ${MLFLOW_GATEWAY_API_BASE_ALLOW_PRIVATE_IPS:-false}
+      # Chaque processus du serveur relit les budgets toutes les 600 secondes par défaut : un
+      # budget neuf peut donc rester sans effet dix minutes
+      MLFLOW_GATEWAY_BUDGET_REFRESH_INTERVAL: "5"
+      # Prix des modèles locaux, pour les coûts et les budgets de la passerelle. Remplace
+      # aussi le catalogue que MLflow télécharge sinon depuis GitHub
+      MLFLOW_MODEL_CATALOG_URI: file:///catalogue-prix
       # MLflow 3 envoie par défaut des statistiques d'usage à ses serveurs
       MLFLOW_DISABLE_TELEMETRY: "true"
     # Boucle locale : le serveur MLflow n'a pas d'authentification
     ports:
       - "127.0.0.1:${MLFLOW_PORT:-5000}:5000"
+    volumes:
+      - ./examples/catalogue_prix:/catalogue-prix:ro
     networks:
       - mlflow-network
     healthcheck:
