@@ -23,7 +23,7 @@ profil Docker Compose.
 
 | Service | Image / Build | Port interne | Port hôte | Rôle |
 |---|---|---|---|---|
-| `mlflow` | build [`./mlflow`](../mlflow/Dockerfile) (Python 3.12 + MLflow 3.17.2) | 5000 | 5000 (`127.0.0.1`) | Serveur de tracking + UI |
+| `mlflow` | build [`./mlflow`](../mlflow/Dockerfile) (Python 3.12 + MLflow 3.19.0) | 5000 | 5000 (`127.0.0.1`) | Serveur de tracking + UI |
 | `postgres` | `postgres:15-alpine` | 5432 | *(non exposé)* | Backend store (métadonnées) |
 | `seaweedfs` | `chrislusf/seaweedfs:4.51` | 8333 / 8888 / 9333 | 8333 / 8888 / 9333 (`127.0.0.1`) | Artifact store S3 + interfaces web |
 | `seaweedfs-setup` | `chrislusf/seaweedfs:4.51` | — | — | Crée le bucket `mlflow-artifacts` puis s'arrête |
@@ -38,13 +38,13 @@ Versions lues dans le projet (`mlflow/requirements.txt`, `examples/requirements.
 
 | Couche | Technologie | Version |
 |---|---|---|
-| Serveur de tracking | MLflow | 3.17.2 (SQLAlchemy 2.1, psycopg 3) |
+| Serveur de tracking | MLflow | 3.19.0 (SQLAlchemy 2.1, psycopg 3) |
 | Runtime des images | Python | 3.12-slim |
 | Backend store | PostgreSQL | 15-alpine |
 | Artifact store | SeaweedFS | 4.51 |
-| ML & données (exemples) | scikit-learn / pandas / numpy | >= 1.6 et <= 1.9.1 / >= 2.0 / >= 1.24 |
-| Autres frameworks (exemples) | xgboost-cpu / PyTorch CPU | >= 2.1.2 et <= 3.4.1 / 2.14.0 |
-| GenAI (exemple Ollama) | openai / litellm | >= 1.0 / >= 1.0 |
+| ML & données (exemples) | scikit-learn / pandas / numpy | >= 1.6.1 et <= 1.9.1 / >= 2.0 / >= 1.24 |
+| Autres frameworks (exemples) | xgboost-cpu / PyTorch CPU | >= 2.1.4 et <= 3.4.1 / 2.15.0 |
+| GenAI | openai / litellm / pytest | >= 2.15 et <= 3.68 / >= 1.0 / >= 9.0 |
 | Visualisation (exemples) | matplotlib | >= 3.7 |
 | Client S3 | boto3 | >= 1.28 |
 
@@ -129,7 +129,19 @@ Les deux stores sont des volumes Docker **nommés** : les données survivent à
   *Limite* : le fichier d'identités est moins direct que deux variables d'environnement.
 - **Serveur à 2 workers, sans exécuteur de tâches** *plutôt que* les réglages par défaut,
   *parce que* ceux-ci occupent 2,2 Gio de RAM, contre environ 600 Mio mesurés ici.
-  *Limite* : l'évaluation en ligne des traces n'est pas disponible.
+  *Limite* : l'évaluation en ligne des traces demande `MLFLOW_SERVER_ENABLE_JOB_EXECUTION=true`,
+  et porte alors le serveur à 2 Gio.
+- **scikit-learn gardé en 1.9.1** *plutôt que* la 1.10.0 que MLflow 3.19 accepte, *parce qu'*un
+  modèle enregistré avec scikit-learn 1.5.2 ne se relit plus avec la 1.10.0. *Limite* : la montée
+  suivante demandera de réentraîner les anciens modèles.
+- **Passerelle de MLflow** *plutôt qu'*un service séparé, *parce qu'*elle est déjà dans le serveur :
+  clés chiffrées, secours, budgets et traces sans conteneur de plus. Fermée par défaut aux adresses
+  privées et sans https. *Limite* : les budgets se comptent par processus, puis se recalent sur les
+  traces toutes les 5 secondes ; un dépassement de quelques appels reste possible.
+- **Prix dans un fichier du dépôt** *plutôt que* le catalogue en ligne de MLflow, *parce que* celui-ci
+  ignore les modèles locaux et se télécharge depuis GitHub. *Limite* : à tenir à jour à la main.
+- **Résultats d'un autre outil rangés en traces** *plutôt qu'*en simple fichier joint, *parce que*
+  chaque réponse reste lisible, filtrable et comparable. *Limite* : un convertisseur par format.
 - **Runner sans entraînement au démarrage** *plutôt qu'*un exemple lancé à chaque `up`,
   *parce qu'*un redémarrage ne doit ni créer de version ni déplacer l'alias `@champion`.
   *Limite* : un premier `exec` est nécessaire pour remplir l'interface.
@@ -169,6 +181,7 @@ Détail complet et risques connus : [SECURITY.md](SECURITY.md).
 |---|---|---|
 | Auth UI MLflow | Aucune (`:5000` sur `127.0.0.1`) | Reverse-proxy authentifié + HTTPS si exposé |
 | Interfaces SeaweedFS | Aucune authentification (`:8888` et `:9333` sur `127.0.0.1`) | Ne pas publier ces ports hors local |
-| GenAI | Ollama hors de ce projet ; la CI vérifie la mécanique avec un faux LLM, pas la qualité | Tester avec un autre serveur compatible OpenAI si besoin |
+| GenAI | Serveur de modèles hors de ce projet ; la CI vérifie la mécanique avec un faux LLM, pas la qualité | Lancer `test_assistant.py` sur une machine qui a le modèle |
+| Passerelle | Sans authentification : quiconque atteint `:5000` dépense avec les clés enregistrées | Authentification de MLflow ou proxy, et budgets `REJECT` |
 | API de prédiction | Aucune authentification (`:5001` sur `127.0.0.1`), un seul conteneur, prédictions non journalisées | Reverse-proxy authentifié, plusieurs réplicas, surveillance de la dérive |
 | Secrets | Une seule identité S3, avec les droits `Admin` | Séparer écriture et lecture, comme le permet le fichier d'identités |

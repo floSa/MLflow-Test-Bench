@@ -5,7 +5,7 @@
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![pip](https://img.shields.io/badge/pip-venv-3775A9?logo=pypi&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
-![MLflow](https://img.shields.io/badge/MLflow-3.17.2-0194E2?logo=mlflow&logoColor=white)
+![MLflow](https://img.shields.io/badge/MLflow-3.19.0-0194E2?logo=mlflow&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-4169E1?logo=postgresql&logoColor=white)
 ![SeaweedFS](https://img.shields.io/badge/SeaweedFS-4.51-2E8B57)
 
@@ -15,6 +15,7 @@ Ce projet fournit :
 - Un **manuel utilisateur** illustré pour découvrir le projet ([manuel-utilisateur.md](documentation/manuel-utilisateur.md))
 - Un **tutoriel complet** en français pour apprendre MLflow ([TUTORIAL.md](TUTORIAL.md)), du suivi des essais jusqu'au modèle servi par une API
 - Des **exemples de code** exécutés en CI, avec les bonnes pratiques : scikit-learn, XGBoost, PyTorch, modèle maison et assistant LLM
+- De quoi **choisir un modèle génératif** sur preuve : comparaison, juges, coûts, passerelle et budgets, avec une [fiche de sortie](documentation/fiche-de-sortie.md) remplie sur 60 questions
 
 ## Sommaire
 
@@ -37,7 +38,7 @@ avec leur profil :
 
 | Service | Image / Build | Port interne | Port hôte | Rôle |
 |---|---|---|---|---|
-| `mlflow` | build `./mlflow` (Python 3.12 + MLflow 3.17.2) | 5000 | 5000 (`127.0.0.1`) | Serveur de tracking + UI |
+| `mlflow` | build `./mlflow` (Python 3.12 + MLflow 3.19.0) | 5000 | 5000 (`127.0.0.1`) | Serveur de tracking + UI |
 | `postgres` | `postgres:15-alpine` | 5432 | *(non exposé)* | Backend store (métadonnées) |
 | `seaweedfs` | `chrislusf/seaweedfs:4.51` | 8333 / 8888 / 9333 | 8333 / 8888 / 9333 (`127.0.0.1`) | Artifact store S3 + interfaces web |
 | `seaweedfs-setup` | `chrislusf/seaweedfs:4.51` | — | — | Crée le bucket `mlflow-artifacts` puis s'arrête |
@@ -135,7 +136,11 @@ Copiez `.env.example` en `.env`, puis renseignez les valeurs. Variables réelles
 | `MLFLOW_TRACKING_URI` | `http://localhost:5000` | URL du serveur MLflow (usage depuis l'hôte) |
 | `MLFLOW_PORT` | `5000` *(si absent)* | Port de l'interface sur la machine, si le 5000 est déjà pris |
 | `MODELE_SERVI` | `models:/wine-classifier@champion` *(si absent)* | Modèle servi par `model-server` |
-| `OLLAMA_BASE_URL` | `http://localhost:11434/v1` *(si absent)* | Serveur Ollama de l'assistant LLM, quand `model-server` le sert |
+| `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY`, `LLM_JUDGE`, `LLM_OPTIONS` | *(absents)* | Serveur de modèles compatible OpenAI des exemples GenAI, modèle, clé, modèle qui note, réglages en JSON |
+| `OLLAMA_BASE_URL` | `http://localhost:11434/v1` *(si absent)* | Utilisé si `LLM_BASE_URL` est vide |
+| `MLFLOW_CRYPTO_KEK_PASSPHRASE` | *(absent)* | Chiffre les clés gardées par la passerelle : à fixer avant la première |
+| `MLFLOW_GATEWAY_API_BASE_ALLOWED_SCHEMES`, `MLFLOW_GATEWAY_API_BASE_ALLOW_PRIVATE_IPS` | `https`, `false` *(si absents)* | À ouvrir si la passerelle appelle un serveur local |
+| `MLFLOW_SERVER_ENABLE_JOB_EXECUTION` | `false` *(si absent)* | Évaluation en ligne des traces, pour 1,4 Gio de mémoire en plus |
 
 **Attention** : `.env` contient les secrets et n'est **pas** versionné (voir
 `.gitignore`). Ne jamais committer ce fichier. Détails :
@@ -171,12 +176,24 @@ MLflow-Test-Bench/
 │   ├── pyfunc_example.py    # Enregistre un modèle maison
 │   ├── modele_maison.py     # Le code de ce modèle maison
 │   ├── pytorch_example.py   # Un réseau de neurones (image runner-torch)
-│   ├── genai_example.py     # Assistant LLM : prompt, traces, évaluation, promotion (Ollama)
+│   ├── genai_example.py     # Assistant LLM : prompt, traces, évaluation, promotion
 │   ├── assistant_modele.py  # Le code de cet assistant
-│   └── faux_llm.py          # Remplace Ollama en CI
+│   ├── comparaison_example.py # Plusieurs modèles, un même jeu de questions
+│   ├── juges_example.py     # Code, juges fournis, juges maison, et leur fiabilité
+│   ├── passerelle_example.py # AI Gateway : clés cachées, secours, budgets
+│   ├── conversation_example.py # Noter un échange entier
+│   ├── test_assistant.py    # Contrôle automatique avec pytest
+│   ├── conftest.py          # Active le greffon pytest de MLflow
+│   ├── cas_commun_example.py # 60 questions, réponses enregistrées, correcteur commun
+│   ├── cas_commun/          # Questions, correcteur, réponses et leur origine
+│   ├── import_resultats_example.py # Reçoit les résultats d'un autre outil
+│   ├── resultats_exemple.jsonl # Exemple de fichier à importer
+│   ├── catalogue_prix/      # Prix fictifs des modèles locaux
+│   └── faux_llm.py          # Remplace le serveur de modèles en CI
 ├── documentation/
 │   ├── manuel-utilisateur.md # Présentation et visite de l'interface
 │   ├── images/              # Captures, régénérées par le script ci-dessous
+│   ├── fiche-de-sortie.md   # Quel modèle choisir : résultat du cas commun
 │   ├── architecture.md      # Architecture technique : flux, décisions, volumes
 │   └── SECURITY.md          # Posture de sécurité (secrets, réseau, conteneurs)
 ├── scripts/
@@ -196,7 +213,7 @@ en production.
 
 | Composant | Rôle | Licence |
 |---|---|---|
-| MLflow 3.17.2 | Serveur de tracking + Model Registry | Apache-2.0 |
+| MLflow 3.19.0 | Serveur de tracking + Model Registry | Apache-2.0 |
 | PostgreSQL 15 | Backend store (métadonnées) | PostgreSQL License (open-source, proche BSD/MIT) |
 | SeaweedFS 4.51 | Artifact store S3 et création du bucket | Apache-2.0 |
 | Python 3.12 | Runtime des images | PSF License |
@@ -206,7 +223,7 @@ en production.
 | matplotlib | Graphiques (matrices de confusion) | Matplotlib License (type BSD) |
 | boto3 | Client S3 pour SeaweedFS | Apache-2.0 |
 | psycopg | Driver PostgreSQL du serveur | LGPL-3.0 *(à confirmer)* |
-| openai, litellm | Client du LLM et juges GenAI (exemple Ollama) | Apache-2.0 / MIT *(à confirmer)* |
+| openai, litellm | Client du LLM et juges GenAI | Apache-2.0 / MIT *(à confirmer)* |
 | python-dotenv | Chargement du `.env` | BSD-3-Clause |
 | **Ce projet** | Code & documentation | MIT — Copyright (c) 2026 Florian H. |
 
@@ -266,7 +283,14 @@ docker compose up -d --build
 | `examples/xgboost_example.py` | XGBoost : autolog, `log_model`, même registre et même contrôle |
 | `examples/pyfunc_example.py` | Modèle maison enregistré en clair (*models from code*), avec un paramètre par requête |
 | `examples/pytorch_example.py` | Réseau convolutif avec une image par époque. Se lance dans `runner-torch` |
-| `examples/genai_example.py` | Assistant LLM : registre de prompts, traces, `mlflow.genai.evaluate`, promotion. Demande un serveur Ollama ; en CI, `faux_llm.py` le remplace |
+| `examples/genai_example.py` | Assistant LLM : registre de prompts, traces, `mlflow.genai.evaluate`, promotion. Demande un serveur compatible OpenAI ; en CI, `faux_llm.py` le remplace |
+| `examples/comparaison_example.py` | Compare autant de modèles que voulu : notes, durée, jetons, coût, et part du hasard |
+| `examples/juges_example.py` | Compte les accords d'un juge avec des verdicts connus |
+| `examples/passerelle_example.py` | Passerelle vers les modèles : clé cachée, modèle de secours, budget qui refuse |
+| `examples/conversation_example.py` | Conversations écrites et simulées, notées en entier |
+| `examples/test_assistant.py` | Les mêmes contrôles, avec pytest |
+| `examples/cas_commun_example.py` | 60 questions, plusieurs modèles, réponses fournies : aucun modèle nécessaire |
+| `examples/import_resultats_example.py` | Importe un fichier générique, ou les résultats de promptfoo, DeepEval, EvalScope |
 
 Chaque script se lance dans le conteneur `runner` :
 `docker compose exec runner python <script>.py`.
@@ -278,7 +302,8 @@ Chaque script se lance dans le conteneur `runner` :
 | [documentation/manuel-utilisateur.md](documentation/manuel-utilisateur.md) | Manuel utilisateur illustré : démarrage, visite de l'interface, scénarios d'usage, exploitation, glossaire |
 | [documentation/architecture.md](documentation/architecture.md) | Architecture technique : services, flux de bout en bout, décisions, réseaux et volumes |
 | [documentation/SECURITY.md](documentation/SECURITY.md) | Posture de sécurité : secrets, isolation réseau, conteneurs, risques connus |
-| [TUTORIAL.md](TUTORIAL.md) | Tutoriel pédagogique complet : concepts, guide pratique, Model Registry, évaluation, mise en production, autres types de modèles, images, GenAI, bonnes pratiques, troubleshooting |
+| [documentation/fiche-de-sortie.md](documentation/fiche-de-sortie.md) | Quel modèle choisir : règle, mesures et décision du cas commun |
+| [TUTORIAL.md](TUTORIAL.md) | Tutoriel pédagogique complet : concepts, guide pratique, Model Registry, évaluation, mise en production, autres types de modèles, images, GenAI, choix d'un modèle génératif, bonnes pratiques, troubleshooting |
 
 Pour découvrir le projet, commencez par le [manuel utilisateur](documentation/manuel-utilisateur.md). Pour apprendre le code de MLflow, suivez le [tutoriel complet](TUTORIAL.md).
 

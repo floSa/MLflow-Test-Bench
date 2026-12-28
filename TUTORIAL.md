@@ -20,10 +20,11 @@
 10. [Autres types de modèles](#autres-types-de-modèles)
 11. [Images, tableaux et recherche d'hyperparamètres](#images-tableaux-et-recherche-dhyperparamètres)
 12. [GenAI : du prompt au service](#genai--du-prompt-au-service)
-13. [Comparaison des runs](#comparaison-des-runs-dans-mlflow)
-14. [Bonnes pratiques](#bonnes-pratiques)
-15. [Troubleshooting](#troubleshooting)
-16. [Ressources supplémentaires](#ressources-supplémentaires)
+13. [Choisir un modèle génératif](#choisir-un-modèle-génératif)
+14. [Comparaison des runs](#comparaison-des-runs-dans-mlflow)
+15. [Bonnes pratiques](#bonnes-pratiques)
+16. [Troubleshooting](#troubleshooting)
+17. [Ressources supplémentaires](#ressources-supplémentaires)
 
 ---
 
@@ -640,7 +641,7 @@ mlflow.validate_evaluation_results(
 ```
 
 > [!NOTE]
-> Le script note le résultat dans le tag `validation` du Logged Model. L'interface 3.17 n'affiche pas les tags des Logged Models : ils se relisent en Python, avec `search_logged_models`. Ce script compare deux modèles sans toucher au registre : le contrôle qui déplace `@champion` est décrit dans la [mise en production](#1-promotion-contrôlée).
+> Le script note le résultat dans le tag `validation` du Logged Model. L'interface 3.19 n'affiche pas les tags des Logged Models : ils se relisent en Python, avec `search_logged_models`. Ce script compare deux modèles sans toucher au registre : le contrôle qui déplace `@champion` est décrit dans la [mise en production](#1-promotion-contrôlée).
 
 ### Métriques système
 
@@ -787,7 +788,7 @@ docker compose exec runner python serving_example.py
 ```text
 --- État du service ---
 /ping : 200
-/version : MLflow 3.17.2
+/version : MLflow 3.19.0
 
 --- Prédiction en ligne ---
 5 premières prédictions : [0, 1, 0, 1, 1]
@@ -886,7 +887,7 @@ Changer de type de modèle ne change presque que la ligne qui l'enregistre. Le r
 | PyTorch | `pytorch_example.py` | `mlflow.pytorch.log_model` | API dans `runner-torch` et image autonome |
 | Assistant LLM | `genai_example.py` | `mlflow.pyfunc.log_model` | Promotion sur ses notes, API |
 
-MLflow 3.17 prend aussi en charge d'autres frameworks, dont LightGBM, CatBoost, TensorFlow, Transformers et statsmodels. Ils suivent le même principe, mais **n'ont pas été testés ici**. Pour tout le reste, `pyfunc` enveloppe n'importe quel code Python.
+MLflow 3.19 prend aussi en charge d'autres frameworks, dont LightGBM, CatBoost, TensorFlow, Transformers et statsmodels. Ils suivent le même principe, mais **n'ont pas été testés ici**. Pour tout le reste, `pyfunc` enveloppe n'importe quel code Python.
 
 Pour servir un autre modèle, `MODELE_SERVI` remplace `@champion` de `wine-classifier` :
 
@@ -1148,20 +1149,32 @@ Plusieurs combinaisons sont à égalité. L'ordre des ex æquo peut changer d'un
 
 Scripts : [`examples/genai_example.py`](examples/genai_example.py) et [`examples/assistant_modele.py`](examples/assistant_modele.py)
 
-Un petit assistant répond à des questions sur le dataset Wine à partir de fiches. Il suit le même parcours qu'un modèle classique : versionner, évaluer, contrôler, promouvoir, servir. Le LLM tourne en local avec Ollama : aucune clé payante n'est nécessaire.
+Un petit assistant répond à des questions sur le dataset Wine à partir de fiches. Il suit le même parcours qu'un modèle classique : versionner, évaluer, contrôler, promouvoir, servir. Le LLM vient de n'importe quel serveur compatible OpenAI, local par exemple : aucune clé payante n'est nécessaire.
 
 > [!IMPORTANT]
-> Cet exemple a besoin d'un serveur Ollama, que ce projet ne fournit pas. Il a été testé avec le conteneur `ollama-central` sur le réseau Docker `llm-net` et le modèle `gemma4:e4b`. Avec un autre serveur, adaptez `OLLAMA_BASE_URL` et `OLLAMA_MODEL`.
+> Cet exemple a besoin d'un serveur de modèles, que ce projet ne fournit pas : Ollama, vLLM, llama.cpp, LiteLLM ou tout autre serveur compatible OpenAI. Il a été testé avec un serveur LiteLLM nommé `llm-central`, sur le réseau Docker `llm-net`, et le modèle `chat` (Qwen3.5-4B).
 
-Reliez le runner au réseau d'Ollama, puis lancez le script. Le premier appel peut prendre une minute, le temps de charger le modèle :
+| Variable | Rôle | Sans elle |
+|---|---|---|
+| `LLM_BASE_URL` | Adresse du serveur, qui finit souvent par `/v1` | `OLLAMA_BASE_URL`, puis `http://localhost:11434/v1` |
+| `LLM_MODEL` | Modèle de l'assistant | `OLLAMA_MODEL`, puis `gemma4:e4b` |
+| `LLM_API_KEY` | Clé, si le serveur en demande une | une valeur fictive, qu'Ollama ignore |
+| `LLM_JUDGE` | Modèle qui note | le modèle de l'assistant |
+| `LLM_OPTIONS` | Réglages propres au serveur, en JSON, ajoutés à chaque question | aucun |
+
+Elles se placent dans `.env` ou dans la commande. `-e LLM_API_KEY`, sans valeur, reprend la clé du terminal sans l'écrire dans l'historique.
+
+Reliez le runner au réseau du serveur, puis lancez le script. Le premier appel peut prendre une minute, le temps de charger le modèle :
 
 ```bash
 docker network connect llm-net mlflow-runner
 ```
 
 ```bash
-docker compose exec -e OLLAMA_BASE_URL=http://ollama-central:11434/v1 runner python genai_example.py
+docker compose exec -e LLM_BASE_URL=http://llm-central:8080/v1 -e LLM_MODEL=chat -e LLM_API_KEY runner python genai_example.py
 ```
+
+Avec Ollama, les anciennes variables suffisent : `-e OLLAMA_BASE_URL=http://ollama-central:11434/v1`, et `-e OLLAMA_MODEL=...` pour un autre modèle que `gemma4:e4b`.
 
 La connexion réseau est à refaire si le conteneur `runner` est recréé.
 
@@ -1261,7 +1274,7 @@ resultat = mlflow.genai.evaluate(
 )
 ```
 
-Ici le juge est le même modèle local que l'assistant, désigné par `openai:/gemma4:e4b`. Il passe par LiteLLM et l'API compatible OpenAI d'Ollama.
+Ici le juge est par défaut le même modèle que l'assistant, désigné par `openai:/<modèle>` : assez pour voir la mécanique, pas pour mesurer. `LLM_JUDGE` en désigne un autre, et le [chapitre suivant](#corriger--code-juges-fournis-juges-maison) mesure sa fiabilité.
 
 **Dans l'interface** : **Evaluation runs** donne un score moyen par critère.
 
@@ -1284,10 +1297,10 @@ SEUILS = {"contient_mot_cle/mean": 1.0, "correctness/mean": 1.0, "en_francais/me
 ecarts = [nom for nom, seuil in SEUILS.items() if metriques.get(nom, 0) < seuil]
 ```
 
-L'assistant se sert ensuite comme un autre modèle, avec le service relié au réseau d'Ollama :
+L'assistant se sert ensuite comme un autre modèle, avec le service relié au réseau du serveur de modèles :
 
 ```bash
-MODELE_SERVI=models:/assistant-wine@champion OLLAMA_BASE_URL=http://ollama-central:11434/v1 docker compose --profile serving up -d --wait model-server
+MODELE_SERVI=models:/assistant-wine@champion LLM_BASE_URL=http://llm-central:8080/v1 LLM_MODEL=chat docker compose --profile serving up -d --wait model-server
 ```
 
 ```bash
@@ -1309,19 +1322,396 @@ Chaque requête servie devient aussi une trace dans l'expérience `genai-assista
 
 ### Tester sans LLM
 
-La CI n'a pas d'Ollama. [`examples/faux_llm.py`](examples/faux_llm.py) imite son API : il renvoie la fiche et note toujours `yes`. Le parcours tourne ainsi en quelques secondes. Il vérifie la mécanique, pas la qualité.
+La CI n'a pas de modèle. [`examples/faux_llm.py`](examples/faux_llm.py) imite un serveur compatible OpenAI : il renvoie la fiche et note toujours `yes`. Le parcours tourne ainsi en quelques secondes. Il vérifie la mécanique, pas la qualité.
 
 ```bash
 docker compose exec -d runner python faux_llm.py
 ```
 
 ```bash
-docker compose exec -e OLLAMA_BASE_URL=http://localhost:11434/v1 runner python genai_example.py
+docker compose exec -e LLM_BASE_URL=http://localhost:11434/v1 runner python genai_example.py
 ```
 
-### Non couvert
+---
 
-L'interface 3.x propose aussi Sessions, Judges, Review, Datasets, Playground, Agent versions, AI Gateway, MCP registry et MLflow Assistant. Ce tutoriel ne les couvre pas et ils n'ont pas été testés ici. L'évaluation en ligne des traces a besoin de l'exécuteur de tâches du serveur, désactivé par `MLFLOW_SERVER_ENABLE_JOB_EXECUTION` dans `docker-compose.yml` pour économiser la mémoire.
+## Choisir un modèle génératif
+
+Le chapitre précédent part d'un seul modèle. Celui-ci répond à la question d'avant : **quel modèle prendre, et sur quelle preuve ?** Tout tourne avec la version libre de MLflow 3.19.0. Les captures et les chiffres viennent de vrais modèles locaux ; la CI rejoue les mêmes scripts avec le faux LLM.
+
+| Besoin | Script | Section |
+|---|---|---|
+| Comparer des modèles | `comparaison_example.py` | [Comparer plusieurs modèles](#comparer-plusieurs-modèles) |
+| Savoir si un juge est fiable | `juges_example.py` | [Corriger](#corriger--code-juges-fournis-juges-maison) |
+| Jetons, coût, durée | `comparaison_example.py` | [Donné ou à calculer](#jetons-coût-et-durée--donné-ou-à-calculer) |
+| Cacher les clés, limiter la dépense | `passerelle_example.py` | [Passerelle et budgets](#passerelle-et-budgets) |
+| Bloquer une régression | `test_assistant.py` | [Contrôle automatique](#contrôle-automatique-avec-pytest) |
+| Noter un échange entier | `conversation_example.py` | [Conversations](#conversations) |
+| Voir une vraie décision | `cas_commun_example.py` | [Cas commun](#cas-commun--60-questions-plusieurs-modèles) |
+| Ranger les résultats d'un autre outil | `import_resultats_example.py` | [Import](#recevoir-les-résultats-dun-autre-outil) |
+
+### Comparer plusieurs modèles
+
+Script : [`examples/comparaison_example.py`](examples/comparaison_example.py)
+
+Douze questions portent sur un petit registre de commandes. Chaque modèle reçoit la même consigne et les mêmes réglages : un run par modèle et par passage.
+
+```bash
+docker compose exec -e LLM_BASE_URL=http://llm-central:8080/v1 -e LLM_API_KEY runner python comparaison_example.py chat gemma-4-e4b gemma-4-26b-lite
+```
+
+```text
+modèle                           moins bon médiane s    lus écrits    coût $ coupées
+chat                                  8/12      0.36    217     14  0.000155       0
+gemma-4-e4b                           8/12      0.37    213     13  0.000151       0
+gemma-4-26b-lite                     10/12      0.40    217     13  0.000324       0
+
+gemma-4-e4b face à chat, passage 1 : 0.67 -> 0.67, p = 1.000 (mcnemar_exact, 12 questions)
+gemma-4-26b-lite face à chat, passage 1 : 0.67 -> 0.83, p = 0.625 (mcnemar_exact, 12 questions)
+```
+
+La réflexion des modèles était coupée, avec `LLM_OPTIONS` (voir plus bas). Le coût vient de prix fictifs.
+
+`gemma-4-26b-lite` a deux bonnes réponses de plus, mais **cela ne prouve rien** : avec p = 0,625, un tel écart arrive souvent par hasard. Douze questions suffisent pour écarter un modèle inutilisable, pas pour départager deux modèles proches. Le [cas commun](#cas-commun--60-questions-plusieurs-modèles) en pose soixante. Les erreurs, elles, se lisent tout de suite : les trois modèles ratent la moyenne des commandes livrées, un calcul à confier à du code.
+
+`compare_evaluations` dit si un écart peut être dû au hasard. Il relie les lignes des deux runs par leur entrée :
+
+```python
+ecart = mlflow.genai.compare_evaluations(candidat_run_id, reference_run_id)
+ecart.scorers["juste"].p_value
+```
+
+![Runs de la comparaison](documentation/images/32-comparaison-de-modeles.png)
+
+Le nombre de modèles n'est pas limité. Un modèle **gratuit d'OpenRouter** s'ajoute à la liste, avec sa propre clé. Le script refuse tout identifiant qui ne finit pas par `:free` :
+
+```bash
+docker compose exec -e LLM_BASE_URL=http://llm-central:8080/v1 -e LLM_API_KEY -e OPENROUTER_API_KEY runner python comparaison_example.py chat openrouter:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free
+```
+
+Cet appel à OpenRouter **n'a pas été exécuté** : le quota gratuit du jour était réservé. Le refus d'un modèle payant l'a été. Leur durée dépend du fournisseur et du quota : ne la comparez pas à celle d'un modèle local.
+
+> [!WARNING]
+> Trois réglages faussent une comparaison sans rien signaler.
+> - Certains modèles **réfléchissent** avant de répondre. Avec une limite de jetons, la réponse peut arriver vide. Le script compte ces réponses dans la colonne `coupées`. Pour couper la réflexion d'un modèle servi par llama.cpp ou vLLM : `-e LLM_OPTIONS='{"chat_template_kwargs": {"enable_thinking": false}}'`.
+> - MLflow pose dix questions à la fois. Un serveur local les met en file, et la durée mesurée devient celle de l'attente. Le script fixe `MLFLOW_GENAI_EVAL_MAX_WORKERS=1`.
+> - Sans `@mlflow.trace` sur la fonction évaluée, l'entrée de la trace est l'appel au LLM, nom du modèle compris. `compare_evaluations` ne relie alors aucune ligne : 0 sur 12 lors d'un essai.
+
+### Jeux de questions
+
+Un jeu créé par `create_dataset` vit sur le serveur, dans PostgreSQL. `merge_records` ajoute ou met à jour : deux lignes de même entrée n'en font qu'une.
+
+```python
+jeu = mlflow.genai.create_dataset("atelier-velo", experiment_id=experience)
+jeu.merge_records([{"inputs": {"question": "..."}, "expectations": {"attendu": "8"}}])
+mlflow.genai.evaluate(data=jeu, predict_fn=repondre, scorers=[juste])
+```
+
+**Dans l'interface** : onglet **Datasets**. On y ajoute aussi une trace réelle qui s'est mal passée, pour en faire un cas de test.
+
+![Jeu de questions](documentation/images/33-jeu-de-questions.png)
+
+### Corriger : code, juges fournis, juges maison
+
+Script : [`examples/juges_example.py`](examples/juges_example.py)
+
+| Correcteur | Exemples | Coût | À prendre quand |
+|---|---|---|---|
+| Code maison | `@scorer` | nul | la réponse est vérifiable : un nombre, un format, un mot |
+| Code fourni | `RegexMatch`, `ResponseLength`, `PIIDetection` | nul | la règle existe déjà |
+| Juge fourni | `Correctness`, `RelevanceToQuery`, `Guidelines` | un appel par note | la réponse est un texte libre |
+| Juge maison | `make_judge` | un appel par note | le critère est propre au métier |
+
+Un juge maison se décrit en français, et rend le type demandé :
+
+```python
+bon_chiffre = make_judge(
+    name="bon_chiffre",
+    instructions="Réponse : {{ outputs }}\nAttendu : {{ expectations }}\nLa réponse contient-elle tous les chiffres attendus ?",
+    feedback_value_type=bool,
+    model="openai:/gemma-4-26b-lite",
+)
+```
+
+**Un juge se vérifie avant de servir.** Le script lui donne des réponses dont le verdict est déjà connu, et compte ses accords :
+
+```bash
+docker compose exec -e LLM_BASE_URL=http://llm-central:8080/v1 -e LLM_API_KEY -e LLM_JUDGE=gemma-4-26b-lite runner python juges_example.py
+```
+
+```text
+60 réponses de chat, jugées par gemma-4-26b-lite
+correctness    {'accord': 57, 'refuse une juste': 3}
+bon_chiffre    {'accord': 59, 'refuse une juste': 1}
+
+--- Plusieurs juges, un seul avis ---
+passager-puis-prediction : False
+```
+
+Sur ces 60 réponses, dont 12 fausses, aucun des deux juges n'a accepté une réponse fausse. Leurs erreurs vont toutes dans le même sens : ils refusent une réponse juste à cause d'un arrondi. La question demandait une décimale, l'attendu en portait deux, et `Correctness` a refusé 15,1 pour 15,09. Le juge maison, à qui la consigne dit d'accepter un arrondi, ne se trompe qu'une fois.
+
+Un correcteur fourni se vérifie aussi, même sans LLM : `PIIDetection` a signalé 11 réponses sur 60, en prenant des nombres pour des numéros de téléphone. Et quand la réponse est un chiffre, un correcteur en code reste préférable : il est gratuit, instantané et ne change pas d'avis. L'essai a demandé environ 7 minutes de carte graphique, réflexion du juge coupée ; avec la réflexion, chaque réponse prenait trente secondes au lieu de sept.
+
+Un modèle ne juge ni ses propres réponses ni celles d'un modèle de sa famille : le script s'arrête dans ce cas. Un juge indépendant se choisit de la même façon, par `LLM_BASE_URL`, `LLM_API_KEY` et `LLM_JUDGE` : par exemple `z-ai/glm-5.3:free` à l'adresse `https://openrouter.ai/api/v1`. **À faire** : cet essai attend le quota gratuit.
+
+`judge.register()` garde le juge sur le serveur, avec ses versions. `make_scorer_ensemble` réunit plusieurs avis en un seul. `mlflow.log_feedback` ajoute l'avis d'un humain à côté de celui du juge.
+
+![Notes des juges et des correcteurs](documentation/images/34-juges.png)
+
+### Jetons, coût et durée : donné ou à calculer
+
+| Mesure | MLflow la donne ? | Où |
+|---|---|---|
+| Jetons lus et écrits, par réponse | Oui, si le serveur les renvoie | `trace.info.token_usage`, colonne **Tokens** |
+| Durée, par réponse | Oui, de bout en bout | `trace.info.execution_duration`, colonne **Execution time** |
+| Moyenne d'une note | Oui | métrique `<note>/mean` du run |
+| Coût d'un modèle au catalogue (OpenAI...) | Oui | `trace.info.cost` |
+| Coût d'un modèle local | **Non** : aucun prix connu, donc aucun coût | à calculer, puis attacher (ci-dessous) |
+| Durée médiane, 95 % des réponses, jetons moyens du run | **Non** dans le run | à calculer sur les traces, puis `log_metrics` |
+| Moins bon de plusieurs passages | **Non** : un run par passage, rien ne les réunit | à calculer |
+| Mémoire de la carte graphique | **Non** pour un serveur de modèles distant | `nvidia-smi` |
+
+Le coût calculé s'attache à la trace. Il apparaît alors dans l'interface comme un coût natif :
+
+```python
+mlflow.get_current_active_span().set_attribute(
+    SpanAttributeKey.LLM_COST, {"input_cost": lus, "output_cost": ecrits, "total_cost": lus + ecrits}
+)
+```
+
+Les prix de [`examples/catalogue_prix/openai.json`](examples/catalogue_prix/openai.json) sont **fictifs** : en local, le coût réel se limite à l'électricité et au matériel. Ils servent à montrer le calcul et les budgets.
+
+### Passerelle et budgets
+
+Script : [`examples/passerelle_example.py`](examples/passerelle_example.py)
+
+La passerelle (**AI Gateway**) fait partie du serveur MLflow libre. Les applications appellent un nom stable, `tuto-assistant`. MLflow garde la clé chiffrée, choisit le modèle, et trace chaque appel.
+
+```python
+client = OpenAI(base_url="http://localhost:5000/gateway/mlflow/v1", api_key="inutile")
+client.chat.completions.create(model="tuto-assistant", messages=[...])
+```
+
+Avant de l'essayer, fixez dans `.env` la phrase de chiffrement, et autorisez les adresses privées si le serveur de modèles est local :
+
+```bash
+MLFLOW_CRYPTO_KEK_PASSPHRASE=<phrase à conserver>
+MLFLOW_GATEWAY_API_BASE_ALLOWED_SCHEMES=http,https
+MLFLOW_GATEWAY_API_BASE_ALLOW_PRIVATE_IPS=true
+```
+
+C'est le conteneur `mlflow` qui appelle le modèle : reliez-le aussi à son réseau, avec `docker network connect llm-net mlflow-server`. Puis :
+
+```bash
+docker compose exec -e LLM_BASE_URL=http://llm-central:8080/v1 -e LLM_MODEL=chat -e LLM_API_KEY runner python passerelle_example.py
+```
+
+```text
+--- Appel par la passerelle ---
+tuto-assistant : ('bonjour', 28)
+tuto-avec-secours, premier modèle en panne : ('bonjour', 28)
+
+--- Budget de 1e-05 dollar par jour, avec refus ---
+Appel 7 refusé : 429 {"detail":"Budget limit exceeded. Limit: $0.00 USD per 1 day. ..."}
+```
+
+Le deuxième appel montre le **secours** : le premier modèle ne répond pas, le suivant prend la suite sans que l'application le sache.
+
+![Passerelle](documentation/images/35-passerelle.png)
+
+> [!WARNING]
+> Un budget peut exister et ne rien arrêter. Trois causes rencontrées :
+> - **Modèle sans prix** : chaque appel compte pour zéro. Ajoutez-le au catalogue ; le script refuse de continuer sinon.
+> - **Budget neuf** : chaque processus du serveur relit les budgets toutes les 600 secondes par défaut. Avec deux processus, un essai a donné un seul refus sur 24 appels, budget dépassé. `docker-compose.yml` descend ce délai à 5 secondes.
+> - **Dépassement** : le contrôle se fait avant l'appel, sur les dépenses déjà faites. L'appel qui franchit la limite passe.
+
+### Essais dans le navigateur
+
+Le **Playground** d'une expérience envoie un message à un point d'accès de la passerelle : il n'y a donc rien à y choisir tant qu'aucun n'existe. On y règle la température, on charge ou on enregistre un prompt du registre, et on ajoute un essai au jeu de questions.
+
+![Playground](documentation/images/36-playground.png)
+
+Ici, 967 jetons écrits pour une phrase : `chat` a réfléchi avant de répondre. Le Playground interroge un seul modèle à la fois. Pour voir plusieurs modèles côte à côte, passez par les runs d'évaluation.
+
+### Contrôle automatique avec pytest
+
+Fichiers : [`examples/test_assistant.py`](examples/test_assistant.py) et [`examples/conftest.py`](examples/conftest.py)
+
+```python
+@mlflow.test
+def test_seuil_sur_le_jeu():
+    notes = mlflow.genai.evaluate(data=QUESTIONS, predict_fn=repondre, scorers=[contient_mot_cle]).metrics
+    assert notes["contient_mot_cle/mean"] >= 0.6
+```
+
+```bash
+docker compose exec -e LLM_BASE_URL=http://llm-central:8080/v1 -e LLM_MODEL=chat -e LLM_API_KEY runner pytest -q test_assistant.py
+```
+
+```text
+......                                                                   [100%]
+6 passed in 74.51s (0:01:14)
+```
+
+Le greffon ne s'active pas seul : `conftest.py` le déclare. Il range chaque session de tests dans un run, où l'on relit les réponses qui ont fait échouer un test. Un serveur d'intégration continue sans modèle vérifie la mécanique avec le faux LLM ; seule une machine qui a le modèle peut vérifier la qualité.
+
+### Conversations
+
+Script : [`examples/conversation_example.py`](examples/conversation_example.py)
+
+« Et pour quel montant ? » n'a de sens qu'après la question précédente. Chaque message donne une trace, et un identifiant les réunit :
+
+```python
+mlflow.update_current_trace(session_id=mlflow_session_id)
+```
+
+Les juges de conversation (`ConversationCompleteness`, `UserFrustration`) lisent alors tout l'échange, comme un `@scorer` qui prend l'argument `session`. `ConversationSimulator` fait jouer l'utilisateur par un LLM, avec un but et un caractère.
+
+```bash
+docker compose exec -e LLM_BASE_URL=http://llm-central:8080/v1 -e LLM_MODEL=chat -e LLM_API_KEY -e LLM_JUDGE=gemma-4-26b-lite runner python conversation_example.py
+```
+
+```text
+--- Une conversation écrite d'avance ---
+Combien de commandes Lopez a-t-il passées ?
+-> Lopez a passé deux commandes.
+Et pour quel montant au total ?
+-> Le montant total des commandes de Lopez est de 1968 euros.
+Et Dupré ?
+-> Dupré a passé deux commandes pour un total de 685 euros.
+Session conv-0a063a18, 3 messages : montants_justes 1.0, conversation_completeness 1.0
+
+--- Une conversation simulée ---
+Peux-tu me sortir le récap des commandes livrées ?
+-> Le total des commandes livrées s'élève à 2 340 euros.
+Qui a le plus dépensé ?
+-> Martin a le plus dépensé avec 735 euros.
+Détail de ses commandes ?
+-> Martin a commandé un vélo de ville (640 €) en janvier et une révision (95 €) en avril.
+conversation_completeness 1.0
+```
+
+*(Affichage raccourci.)* La conversation simulée obtient la note maximale **avec deux réponses fausses** : le total livré est de 3 293 euros, et le client qui dépense le plus est Lopez, avec 1 968 euros. `ConversationCompleteness` vérifie que chaque demande a reçu une réponse, pas que la réponse est juste. Gardez toujours un correcteur en code à côté. La simulation change à chaque lancement et coûte beaucoup d'appels : une à deux minutes pour trois messages, avec un modèle local.
+
+![Conversations](documentation/images/37-conversation.png)
+
+### Évaluation en ligne
+
+Un juge enregistré peut noter seul les nouvelles traces d'une application en service :
+
+```python
+juge = make_judge(name="poli", instructions="...{{ outputs }}...", model="gateway:/tuto-avec-secours", feedback_value_type=bool)
+juge.register(name="poli").start(sampling_config=ScorerSamplingConfig(sample_rate=0.1))  # une trace sur dix
+```
+
+Essayé, hors CI, avec le faux LLM : la note arrive toute seule sur la trace. Trois conditions :
+- activer l'exécuteur de tâches, par `MLFLOW_SERVER_ENABLE_JOB_EXECUTION=true` dans `.env` : le serveur passe de 640 Mio à 2 Gio ;
+- donner au juge un point d'accès de la passerelle, car c'est le serveur qui l'appelle ;
+- patienter : MLflow attend cinq minutes qu'une trace soit terminée avant de la noter.
+
+### Cas commun : 60 questions, plusieurs modèles
+
+Script : [`examples/cas_commun_example.py`](examples/cas_commun_example.py). Résultats et décision : [fiche de sortie](documentation/fiche-de-sortie.md).
+
+Une application interroge une base de données et répond par un chiffre. La même mesure sert à plusieurs outils d'évaluation, avec un seul correcteur, qui fait foi. Les réponses sont fournies avec leur [origine](examples/cas_commun/ORIGINE.md) : aucun modèle n'est nécessaire.
+
+```bash
+docker compose exec runner python cas_commun_example.py
+```
+
+```text
+modèle                                   passages   moins bon  médiane s  95 % s    lus écrits  verdict
+chat                                     48 / 46        46/60       25.4    52.7  28663    744  insuffisant
+gemma-4-26b-lite                         57 / 57        57/60       10.5    13.5  21171    348  suffisant
+
+gemma-4-26b-lite face à chat, passage 1 : p = 0.0039 (60 questions communes)
+Scores connus retrouvés, question par question
+```
+
+MLflow retrouve les scores déjà établis, question par question : 46 et 57 justes au moins bon de deux passages. Le seuil, 54 sur 60, était fixé avant la mesure.
+
+Les mêmes questions ont ensuite été reposées à trois modèles, une à la fois, par l'adresse web de l'application :
+
+```bash
+docker compose exec runner python cas_commun_example.py --dossier par-le-web
+```
+
+```text
+modèle                                   passages   moins bon  médiane s  95 % s    lus écrits  verdict
+chat                                     47 / 47        47/60       12.7    25.7  29201    813  insuffisant
+gemma-4-26b-lite                         57 / 57        57/60       11.1    14.2  21365    348  suffisant
+gemma-4-e4b                              43 / 43        43/60        8.0    15.2  23402    450  insuffisant
+
+gemma-4-26b-lite face à chat, passage 1 : p = 0.0020 (60 questions communes)
+gemma-4-e4b face à chat, passage 1 : p = 0.4545 (60 questions communes)
+```
+
+L'écart entre `chat` et `gemma-4-e4b` peut venir du hasard ; celui de `gemma-4-26b-lite`, non. Les durées de `chat` ne se comparent pas d'un dossier à l'autre : dans `enregistrees`, quatre questions partaient à la fois.
+
+**Ajouter un modèle** : déposez son fichier `<modèle>.jsonl` dans `cas_commun/reponses/<dossier>/`, sans limite de nombre. Le dossier `gratuits` contient le tri d'un modèle gratuit d'OpenRouter, Nemotron 3 Nano Omni : 6 justes sur 10. La règle demandait 8 pour continuer ; il s'arrête là.
+
+![Cas commun](documentation/images/38-cas-commun.png)
+
+Un clic sur un run donne chaque question, la réponse et la raison du refus.
+
+![Détail du cas commun](documentation/images/39-cas-commun-detail.png)
+
+### Recevoir les résultats d'un autre outil
+
+Script : [`examples/import_resultats_example.py`](examples/import_resultats_example.py)
+
+MLflow n'a pas de bouton pour importer des résultats, mais il a de quoi les ranger : une ligne devient une trace, une note devient une évaluation attachée à cette trace, avec le nom de l'outil qui l'a donnée.
+
+```bash
+docker compose exec runner python import_resultats_example.py resultats_exemple.jsonl
+```
+
+```text
+autre-outil, chat, passage 1 : 5 réponses, {'juste': '3/5'}
+autre-outil, gemma-4-26b-lite, passage 1 : 5 réponses, {'juste': '4/5'}
+```
+
+| Source | Forme reçue | Effort | État |
+|---|---|---|---|
+| Fichier générique | `.jsonl`, une ligne par réponse | aucun : le script le lit | exécuté, dans la CI |
+| promptfoo 0.128.0 | fichier de `promptfoo eval --output resultats.json` | une vingtaine de lignes, écrites : `--format promptfoo` | exécuté sur un vrai fichier de 240 réponses, importé en 20 secondes, scores retrouvés |
+| OpenTelemetry | `POST /v1/traces`, avec l'en-tête `x-mlflow-experiment-id` | aucun, si l'outil sait exporter | exécuté avec une trace écrite à la main : durée reprise, jetons non repris |
+| DeepEval 4.3.7 | le fichier `.json` d'un essai | une vingtaine de lignes, écrites : `--format deepeval` | exécuté sur un vrai fichier de 60 réponses : 46 justes, score retrouvé |
+| EvalScope 1.16.0 | son dossier de sortie : réponses et notes y sont dans deux fichiers | une vingtaine de lignes, écrites : `--format evalscope` | exécuté sur un vrai dossier de 60 réponses : 48 justes, score retrouvé |
+
+La CI rejoue seulement le format générique : les fichiers des autres outils ne sont pas dans ce dépôt. Un autre outil se branche de la même façon, par une fonction qui rend les clés du format générique.
+
+Trois limites : la date devient celle de l'import, la note n'est pas recalculée, et un second import crée de nouveaux runs. MLflow sait aussi lancer lui-même des mesures de DeepEval, Ragas, Phoenix ou TruLens (`mlflow.genai.scorers.deepeval`...) si leur bibliothèque est installée ; elles ne sont pas testées ici.
+
+### MLflow, Langfuse ou promptfoo ?
+
+| Situation | Choix |
+|---|---|
+| Des modèles classiques **et** des LLM à suivre au même endroit, avec un registre et une promotion | **MLflow** |
+| Garder l'historique des mesures de plusieurs outils | **MLflow** : il reçoit leurs résultats |
+| Python partout, tests avec pytest, une passerelle avec budgets sans service de plus | **MLflow** |
+| Comparer vite des consignes et des modèles, depuis un fichier de configuration, sans serveur | **promptfoo** |
+| Chercher les failles d'une application | **promptfoo** : c'est l'un de ses deux métiers annoncés |
+| Suivre une application en service, avec une équipe qui relit surtout des traces | **Langfuse** |
+
+**Ne prenez pas MLflow** :
+- pour un essai d'une heure : il faut écrire du Python, et ce projet occupe environ 900 Mio de mémoire au repos ;
+- si plusieurs équipes doivent être cloisonnées sans travail de votre part : ici, le serveur n'a pas d'authentification ;
+- pour mesurer une montée en charge : il note des réponses, il ne simule pas des utilisateurs.
+
+La mémoire ne départage pas toujours : le banc Langfuse mesure environ 2,2 Go au repos. Ces conseils s'appuient, pour MLflow, sur les essais de ce dépôt ; pour les deux autres, sur leur documentation et un banc séparé, sans essai comparatif.
+
+### Usages non couverts
+
+| Usage | État | Raison |
+|---|---|---|
+| Garde-fous de la passerelle | essayé, en échec | avec le correcteur fourni `PIIDetection`, l'appel répond 500 ; non essayé avec un juge LLM |
+| Alerte de budget (`ALERT`) | non couvert | envoie un message à une adresse web, à fournir |
+| Prompts améliorés par un LLM (`optimize_prompts`) | non couvert | beaucoup d'appels ; `GepaPromptOptimizer` demande la bibliothèque `gepa` |
+| Mesures de DeepEval, Ragas, Phoenix, TruLens | non couvert | bibliothèques en plus, dont certaines téléchargent des modèles |
+| Détection de problèmes (**Issues**), `test_agent` | non couvert | expérimental, demande l'exécuteur de tâches et beaucoup d'appels |
+| Relecture par des humains (**Review**) | non couvert | demande plusieurs relecteurs ; `log_feedback` est testé |
+| `get_review_app`, `create_labeling_session` | impossible ici | réservés à Databricks, selon leur documentation |
+| **Agent versions**, registres MCP et de skills, **MLflow Assistant** | non couvert | hors du choix d'un modèle ; l'assistant demande un agent installé à part |
 
 ---
 
@@ -1466,7 +1856,7 @@ docker compose --profile serving --profile deep down
 ```bash
 docker compose run --rm --entrypoint sh mlflow -c 'mlflow db upgrade "$MLFLOW_BACKEND_STORE_URI"'
 ```
-Cette commande a été testée sur une base créée par MLflow 2.19 : le schéma passe de `0584bdc529eb` à `dc11669786a5`, et l'expérience, le paramètre et la métrique restent lisibles. Ce message d'erreur n'a toutefois pas été rencontré : en 3.17, le serveur migre la base seul au démarrage, et même un client qui se connecte directement à la base la migre. Sauvegardez donc **avant** de pointer une nouvelle version sur une base existante.
+Cette commande a été testée sur une base créée par MLflow 2.19 : le schéma passe de `0584bdc529eb` à `dc11669786a5`, et l'expérience, le paramètre et la métrique restent lisibles. Ce message d'erreur n'a toutefois pas été rencontré : en 3.17, le serveur migre la base seul au démarrage, et même un client qui se connecte directement à la base la migre. Sauvegardez donc **avant** de pointer une nouvelle version sur une base existante. De MLflow 3.17.2 à 3.19.0, la même commande fait passer le schéma de `dc11669786a5` à `a8f7c2d654e9` en 6 secondes, essayée sur la copie d'une base de 18 runs, 11 modèles et 4 traces : aucun n'a été perdu.
 
 ### Réinitialiser complètement
 

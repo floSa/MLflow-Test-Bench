@@ -318,7 +318,26 @@ docker compose --profile serving restart model-server
 
 Deux exemples demandent une préparation : `pytorch_example.py` a besoin de sa
 [propre image](../TUTORIAL.md#pytorch), plus lourde, et `genai_example.py` d'un
-[serveur Ollama](../TUTORIAL.md#genai--du-prompt-au-service).
+[serveur de modèles](../TUTORIAL.md#genai--du-prompt-au-service).
+
+### Choisir un modèle génératif
+
+Soixante questions posées à plusieurs modèles, un correcteur, une décision. Les réponses sont
+fournies : aucun modèle n'est à installer.
+
+```bash
+docker compose exec runner python cas_commun_example.py
+```
+
+Passez en mode **GenAI** en haut à gauche, ouvrez l'expérience `cas-commun-enregistrees`, puis
+**Evaluation runs**. Chaque ligne est un passage d'un modèle ; `juste/mean` donne sa part de
+réponses justes. Cliquez sur un run pour lire ses réponses et la raison de chaque refus.
+
+![Cas commun](images/38-cas-commun.png)
+
+La décision est dans la [fiche de sortie](fiche-de-sortie.md). Pour comparer vos propres modèles,
+vérifier un juge, fixer un budget ou importer les résultats d'un autre outil, suivez le chapitre
+[Choisir un modèle génératif](../TUTORIAL.md#choisir-un-modèle-génératif) du tutoriel.
 
 ### Recharger le modèle de référence
 
@@ -415,7 +434,8 @@ docker compose exec -T postgres sh -c 'psql -q -U "$POSTGRES_USER" -d "$POSTGRES
 docker compose up -d
 ```
 
-**Monter depuis une version antérieure.** Sauvegardez d'abord : la base migrée ne redevient
+**Monter depuis une version antérieure.** Le passage de MLflow 3.17.2 à 3.19.0 a été testé sur la
+copie d'une base existante : rien n'a été perdu. Sauvegardez d'abord : la base migrée ne redevient
 pas compatible avec l'ancienne version. Le passage de MLflow 2.19 et SeaweedFS 3.80 à
 MLflow 3.17 et SeaweedFS 4.51 a été testé sur les mêmes volumes. Il suffit de relancer
 `docker compose up -d --build` : le serveur migre sa base seul au démarrage. Les runs,

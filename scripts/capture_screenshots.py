@@ -157,7 +157,7 @@ def capturer_modeles_generatifs(page, ids):
         comparaison = ids["genai-comparaison"]
         capturer(page, f"{MLFLOW}/#/experiments/{comparaison}/evaluation-runs", "32-comparaison-de-modeles", [
             lambda pg: pg.get_by_role("link", name="passage 1").first,
-            lambda pg: pg.get_by_text("justes", exact=True).last,
+            lambda pg: pg.get_by_text("juste/mean").last,
         ])
         capturer(page, f"{MLFLOW}/#/experiments/{comparaison}/datasets", "33-jeu-de-questions", attente=4000,
                  avant=lambda pg: (pg.get_by_role("link", name="atelier-velo").click(), pg.wait_for_timeout(3000)))

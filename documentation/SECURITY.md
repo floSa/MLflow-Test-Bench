@@ -18,6 +18,11 @@ variables d'environnement (`${POSTGRES_PASSWORD}`, `${S3_SECRET_KEY}`…).
 |--------|----|----------|
 | `POSTGRES_PASSWORD` | `.env` (non versionné) | manuelle |
 | `S3_SECRET_KEY` | `.env` (non versionné) | manuelle |
+| `LLM_API_KEY` | `.env` ou terminal, facultatif | chez le fournisseur du modèle |
+| `MLFLOW_CRYPTO_KEK_PASSPHRASE` | `.env` (non versionné) | commande `mlflow crypto` : la changer seule rend illisibles les clés de la passerelle |
+
+Les clés confiées à la passerelle sont chiffrées dans PostgreSQL, et l'API n'en montre que le début et la fin. Sans
+`MLFLOW_CRYPTO_KEK_PASSPHRASE`, MLflow utilise une phrase par défaut, la même pour tout le monde.
 
 Point d'attention : SeaweedFS lit ses identités dans un fichier. Le conteneur l'écrit au
 démarrage dans un tmpfs, à partir de `S3_ACCESS_KEY` / `S3_SECRET_KEY` : il n'est ni
@@ -59,7 +64,13 @@ du DNS rebinding : une requête avec `Host: evil.example:5000` reçoit un 403.
 ainsi que `localhost` et `127.0.0.1`.
 
 **Télémétrie** : MLflow 3 envoie par défaut des statistiques d'usage à ses serveurs.
-`MLFLOW_DISABLE_TELEMETRY` la désactive pour le serveur et le `runner`.
+`MLFLOW_DISABLE_TELEMETRY` la désactive pour le serveur et le `runner`. Deux téléchargements de
+tables de prix sont aussi évités : celui de MLflow (`MLFLOW_MODEL_CATALOG_URI`) et celui de
+LiteLLM (`LITELLM_LOCAL_MODEL_COST_MAP`).
+
+**Passerelle** : par défaut, elle n'appelle que des adresses https publiques, pour qu'elle ne serve pas
+à explorer le réseau interne. Les deux variables `MLFLOW_GATEWAY_API_BASE_*` lèvent cette protection :
+ne les activez que si le serveur de modèles est local.
 
 ---
 
@@ -81,11 +92,12 @@ Les deux images construites appliquent des bonnes pratiques :
 
 Le serveur et les exemples installent les versions exactes de leur `requirements.lock`,
 généré par `uv pip compile` depuis `requirements.txt`. Un `pip-audit` de ces deux fichiers
-ne remonte aucune vulnérabilité connue au 31 octobre 2026. Pour y arriver, `filelock` est
-imposé en version >= 4.2.1, ce qui redescend LiteLLM à 1.103.10.
+du 28 décembre 2026 en remonte une, sans correctif publié : `CVE-2026-137940`, dans Pillow 13.0.0.
+Elle fait planter un programme qui divise les pixels d'une image TIFF piégée avec `ImageMath` ; les
+exemples n'ouvrent aucune image reçue de l'extérieur.
 
-`torch==2.14.0+cpu` vient de l'index de PyTorch : `pip-audit` ne peut pas l'auditer sous ce
-nom. Un audit de `torch==2.14.0`, la même version sur PyPI, ne remonte rien non plus.
+`torch==2.15.0+cpu` vient de l'index de PyTorch : `pip-audit` ne peut pas l'auditer sous ce
+nom. Un audit de `torch==2.15.0`, la même version sur PyPI, ne remonte rien non plus.
 
 `chrislusf/seaweedfs:4.51` est épinglée sur une version précise ;
 `postgres:15-alpine` est figé sur une majeure mais suit les correctifs.
@@ -134,6 +146,8 @@ Honnêteté : ce projet est un tutoriel local, plusieurs points ne sont pas durc
   en local ; à ne pas publier pour tout déploiement, car cela expose modèles et figures.
 - **Pas d'authentification sur l'UI MLflow** — quiconque atteint `:5000` peut
   lire/modifier les expériences et le registry. Prévoir un proxy authentifié en prod.
+- **Passerelle ouverte** — quiconque atteint `:5000` peut appeler les modèles avec les clés
+  enregistrées. Prévoir l'authentification et des budgets en prod.
 - **Identité unique** — MLflow et le `runner` partagent une même clé S3 avec les droits
   `Admin`. Déclarer des identités distinctes dans le fichier d'identités en prod.
 - **API de prédiction ouverte** — quiconque atteint `:5001` peut interroger le modèle, sans
