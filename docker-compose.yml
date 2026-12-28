@@ -138,6 +138,7 @@ services:
       LLM_BASE_URL: ${LLM_BASE_URL:-}
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_JUDGE: ${LLM_JUDGE:-}
+      LLM_OPTIONS: ${LLM_OPTIONS:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       # LiteLLM télécharge sinon sa table de prix à chaque import
       LITELLM_LOCAL_MODEL_COST_MAP: "True"
@@ -210,6 +211,7 @@ services:
       # Seulement pour servir l'assistant LLM de genai_example.py, et recevoir ses traces
       LLM_BASE_URL: ${LLM_BASE_URL:-}
       LLM_MODEL: ${LLM_MODEL:-}
+      LLM_OPTIONS: ${LLM_OPTIONS:-}
       LLM_API_KEY: ${LLM_API_KEY:-}
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://localhost:11434/v1}
       MLFLOW_EXPERIMENT_NAME: genai-assistant

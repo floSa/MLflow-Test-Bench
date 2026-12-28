@@ -33,6 +33,7 @@ import os
 import time
 from pathlib import Path
 
+import mlflow
 import requests
 from openai import APIStatusError, OpenAI
 
@@ -80,7 +81,8 @@ def creer_modele(nom, adresse):
 
 
 def appeler(client, point):
-    reponse = client.chat.completions.create(model=point, messages=QUESTION, temperature=0, max_tokens=50)
+    reponse = client.chat.completions.create(model=point, messages=QUESTION, temperature=0, max_tokens=300,
+                                             extra_body=assistant_modele.OPTIONS)
     return reponse.choices[0].message.content, reponse.usage.total_tokens
 
 
@@ -130,6 +132,7 @@ def main():
     else:
         raise SystemExit("Budget jamais appliqué en 30 appels")
     print("Dépense suivie :", api("budgets/windows").get("windows"))
+    mlflow.flush_trace_async_logging()
 
 
 if __name__ == "__main__":

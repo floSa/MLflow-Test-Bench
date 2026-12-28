@@ -50,7 +50,7 @@ from sklearn_example import configurer_mlflow
 
 NOM_JUGE = os.getenv("LLM_JUDGE") or assistant_modele.MODELE
 JUGE = f"openai:/{NOM_JUGE}"
-REGLAGES = {"temperature": 0, "max_tokens": 600}
+REGLAGES = {"temperature": 0, "max_tokens": 2000} | assistant_modele.OPTIONS
 
 bon_chiffre = make_judge(
     name="bon_chiffre",

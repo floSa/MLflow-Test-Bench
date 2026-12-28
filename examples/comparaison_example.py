@@ -45,11 +45,12 @@ from mlflow.genai.scorers import RegexMatch, ResponseLength, scorer
 from mlflow.tracing.constant import SpanAttributeKey
 from openai import OpenAI
 
-from assistant_modele import URL_LLM
+from assistant_modele import OPTIONS, URL_LLM
 from sklearn_example import configurer_mlflow
 
 EXPERIENCE = "genai-comparaison"
 JEU = "atelier-velo"
+LIMITE_JETONS = 400
 OPENROUTER = "openrouter:"
 # Prix fictifs, par million de jetons : ce que les mêmes jetons coûteraient chez un hébergeur
 PRIX = json.loads(Path(__file__).with_name("catalogue_prix").joinpath("openai.json").read_text())["models"]
@@ -106,16 +107,16 @@ def creer_jeu():
 def client_et_nom(modele):
     """Le serveur local, ou OpenRouter : là, seuls les modèles gratuits sont acceptés."""
     if not modele.startswith(OPENROUTER):
-        return OpenAI(base_url=URL_LLM), modele
+        return OpenAI(base_url=URL_LLM), modele, OPTIONS
     nom = modele.removeprefix(OPENROUTER)
     if not nom.endswith(":free"):
         raise SystemExit(f"{nom} refusé : seuls les identifiants finissant par :free sont gratuits")
-    return OpenAI(base_url="https://openrouter.ai/api/v1", api_key=os.environ["OPENROUTER_API_KEY"]), nom
+    return OpenAI(base_url="https://openrouter.ai/api/v1", api_key=os.environ["OPENROUTER_API_KEY"]), nom, {}
 
 
 def assistant(modele):
     """La fonction à évaluer : même consigne, mêmes réglages, seul le modèle change."""
-    client, nom = client_et_nom(modele)
+    client, nom, options = client_et_nom(modele)
     prix = {"input_per_million_tokens": 0, "output_per_million_tokens": 0} if nom.endswith(":free") else (
         PRIX.get(nom, {}).get("pricing"))
 
@@ -126,9 +127,13 @@ def assistant(modele):
         reponse = client.chat.completions.create(
             model=nom,
             temperature=0,
-            max_tokens=400,
+            max_tokens=LIMITE_JETONS,
+            extra_body=options,
             messages=[{"role": "system", "content": CONSIGNE}, {"role": "user", "content": question}],
         )
+        # Un modèle qui réfléchit peut épuiser la limite avant d'écrire : sa réponse est vide
+        if reponse.choices[0].finish_reason == "length":
+            mlflow.update_current_trace(tags={"coupee": "oui"})
         # MLflow ne connaît pas le prix d'un modèle local : le coût se calcule, puis s'attache
         if prix and reponse.usage:
             lus = reponse.usage.prompt_tokens * prix["input_per_million_tokens"] / 1e6
@@ -160,6 +165,7 @@ def evaluer(modele, passage, jeu):
         couts = [i.cost["total_cost"] for i in infos if i.cost]
         mesures = {
             "justes": sum(v is True for v in notes),
+            "reponses_coupees": sum(i.tags.get("coupee") == "oui" for i in infos),
             "secondes_mediane": statistics.median(i.execution_duration / 1000 for i in infos),
             "jetons_lus_moyenne": statistics.mean(j.get("input_tokens", 0) for j in jetons),
             "jetons_ecrits_moyenne": statistics.mean(j.get("output_tokens", 0) for j in jetons),
@@ -185,12 +191,12 @@ def main():
     for modele in args.modeles:
         resultats[modele] = [evaluer(modele, p, jeu) for p in range(1, args.passages + 1)]
 
-    print(f"\n{'modèle':<32} {'moins bon':>9} {'médiane s':>9} {'lus':>6} {'écrits':>6} {'coût $':>9}")
+    print(f"\n{'modèle':<32} {'moins bon':>9} {'médiane s':>9} {'lus':>6} {'écrits':>6} {'coût $':>9} {'coupées':>7}")
     for modele, passages in resultats.items():
         _, m = min(passages, key=lambda r: r[1]["justes"])
         cout = f"{m['cout_total_dollars']:.6f}" if "cout_total_dollars" in m else "sans prix"
         print(f"{modele:<32} {m['justes']:>6.0f}/{len(QUESTIONS)} {m['secondes_mediane']:>9.2f} "
-              f"{m['jetons_lus_moyenne']:>6.0f} {m['jetons_ecrits_moyenne']:>6.0f} {cout:>9}")
+              f"{m['jetons_lus_moyenne']:>6.0f} {m['jetons_ecrits_moyenne']:>6.0f} {cout:>9} {m['reponses_coupees']:>7.0f}")
 
     # Sous 0,05, l'écart a peu de chances d'être dû au hasard ; à douze questions, c'est rare
     print()

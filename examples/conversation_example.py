@@ -30,16 +30,16 @@ from mlflow.genai.scorers import ConversationCompleteness, UserFrustration, scor
 from mlflow.genai.simulators import ConversationSimulator
 from openai import OpenAI
 
-from assistant_modele import MODELE
+from assistant_modele import MODELE, OPTIONS
 from comparaison_example import CONSIGNE
 from sklearn_example import configurer_mlflow
 
 JUGE = f"openai:/{os.getenv('LLM_JUDGE') or MODELE}"
 # Le deuxième message n'a de sens qu'avec le premier : c'est ce qu'une question seule ne teste pas
 ECHANGE = [
-    ("Combien de commandes Lopez a-t-il passées ?", "2"),
-    ("Et pour quel montant au total ?", "1968"),
-    ("Et Dupré ?", "685"),
+    ("Combien de commandes Lopez a-t-il passées ?", ("2", "deux")),
+    ("Et pour quel montant au total ?", ("1968",)),
+    ("Et Dupré ?", ("685",)),
 ]
 
 
@@ -48,7 +48,7 @@ def repondre(messages, mlflow_session_id=None, **_):
     """Reçoit tout l'historique : le serveur de modèles, lui, ne retient rien d'un appel à l'autre."""
     mlflow.update_current_trace(session_id=mlflow_session_id)
     reponse = OpenAI().chat.completions.create(
-        model=MODELE, temperature=0, max_tokens=300,
+        model=MODELE, temperature=0, max_tokens=300, extra_body=OPTIONS,
         messages=[{"role": "system", "content": CONSIGNE}, *messages],
     )
     return reponse.choices[0].message.content or ""
@@ -56,14 +56,14 @@ def repondre(messages, mlflow_session_id=None, **_):
 
 @scorer
 def montants_justes(session):
-    """Correcteur de conversation : part des messages dont la réponse porte le nombre attendu."""
+    """Correcteur de conversation : part des messages dont la réponse porte le nombre, en chiffres ou en lettres."""
     attendus = dict(ECHANGE)
     notes = []
     for trace in session:
         question = trace.data.spans[0].inputs["messages"][-1]["content"]
         if question in attendus:
             texte = str(trace.data.spans[0].outputs).replace("\u202f", "").replace("\u00a0", "").replace(" ", "")
-            notes.append(attendus[question] in texte)
+            notes.append(any(forme in texte for forme in attendus[question]))
     return sum(notes) / len(notes) if notes else None
 
 

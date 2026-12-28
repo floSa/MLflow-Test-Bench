@@ -80,6 +80,10 @@ def api(chemin, corps=None):
     return json.load(urllib.request.urlopen(requete))
 
 
+def api_passerelle(chemin):
+    return json.load(urllib.request.urlopen(f"{MLFLOW}/api/3.0/mlflow/gateway/{chemin}"))
+
+
 def experiences():
     return {e["name"]: e["experiment_id"] for e in api("experiments/search", {"max_results": 50})["experiments"]}
 
@@ -137,6 +141,67 @@ def agrandir_image(pg):
     pg.wait_for_timeout(2500)
     fenetre.locator("img").first.click()
     pg.wait_for_timeout(2000)
+
+
+def capturer_modeles_generatifs(page, ids):
+    """Chapitre « Choisir un modèle génératif » : chaque capture attend que son exemple ait tourné."""
+    page.goto("about:blank")
+    page.goto(MLFLOW)
+    page.evaluate("localStorage.setItem('mlflow.workflowType_v1', '\"genai\"')")
+    page.set_viewport_size({"width": 1440, "height": 760})
+
+    def dernier_run(nom):
+        return runs(ids[nom])[0]["info"]["run_id"]
+
+    if "genai-comparaison" in ids:
+        comparaison = ids["genai-comparaison"]
+        capturer(page, f"{MLFLOW}/#/experiments/{comparaison}/evaluation-runs", "32-comparaison-de-modeles", [
+            lambda pg: pg.get_by_role("link", name="passage 1").first,
+            lambda pg: pg.get_by_text("justes", exact=True).last,
+        ])
+        capturer(page, f"{MLFLOW}/#/experiments/{comparaison}/datasets", "33-jeu-de-questions", attente=4000,
+                 avant=lambda pg: (pg.get_by_role("link", name="atelier-velo").click(), pg.wait_for_timeout(3000)))
+    if "genai-juges" in ids:
+        page.set_viewport_size({"width": 1900, "height": 760})
+        capturer(page, f"{MLFLOW}/#/experiments/{ids['genai-juges']}/evaluation-runs/{dernier_run('genai-juges')}/details",
+                 "34-juges", attente=6000)
+        page.set_viewport_size({"width": 1440, "height": 760})
+    if api_passerelle("endpoints/list").get("endpoints"):
+        capturer(page, f"{MLFLOW}/#/gateway", "35-passerelle", [
+            lambda pg: pg.get_by_role("link", name="tuto-assistant"),
+            lambda pg: pg.get_by_role("link", name="Budgets"),
+        ], avant=fermer_promotion)
+
+        def essayer(pg):
+            pg.get_by_text("Select an endpoint").click()
+            pg.wait_for_timeout(800)
+            pg.get_by_text("tuto-avec-secours").last.click()
+            pg.get_by_placeholder("Type a message").first.fill("Explique en une phrase ce qu'est un juge LLM.")
+            pg.get_by_role("button", name="Submit").click()
+            pg.wait_for_timeout(15000)
+
+        capturer(page, f"{MLFLOW}/#/experiments/{ids['genai-comparaison']}/playground", "36-playground", avant=essayer)
+    if "genai-conversation" in ids:
+        def ouvrir_conversation(pg):
+            pg.get_by_text("View Sessions in Traces tab").click()
+            pg.wait_for_timeout(4000)
+            if pg.get_by_role("button", name="Got it").count():
+                pg.get_by_role("button", name="Got it").click()
+            pg.get_by_text("conv-").first.click()
+            pg.wait_for_timeout(4000)
+
+        capturer(page, f"{MLFLOW}/#/experiments/{ids['genai-conversation']}/chat-sessions", "37-conversation",
+                 avant=ouvrir_conversation)
+    if "cas-commun-enregistrees" in ids:
+        commun = ids["cas-commun-enregistrees"]
+        capturer(page, f"{MLFLOW}/#/experiments/{commun}/evaluation-runs", "38-cas-commun", [
+            lambda pg: pg.get_by_role("link", name="passage 1").first,
+            lambda pg: pg.get_by_text("juste/mean").last,
+        ])
+        run_chat = next(r["info"]["run_id"] for r in runs(commun) if r["info"]["run_name"] == "chat, passage 2")
+        page.set_viewport_size({"width": 1900, "height": 760})
+        capturer(page, f"{MLFLOW}/#/experiments/{commun}/evaluation-runs/{run_chat}/details", "39-cas-commun-detail",
+                 attente=6000)
 
 
 def main():
@@ -348,6 +413,7 @@ def main():
             ], avant=ouvrir_evaluation)
         else:
             print("genai-assistant absente : captures 20 à 23 ignorées (lancer genai_example.py)")
+        capturer_modeles_generatifs(page, ids)
         navigateur.close()
 
 

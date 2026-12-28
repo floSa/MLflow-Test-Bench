@@ -10,6 +10,7 @@ Le LLM vient de n'importe quel serveur compatible OpenAI (Ollama, LLM-Service, v
 llama.cpp...), et le prompt vient du registre de prompts : le changer ne demande pas de redéployer le code.
 """
 
+import json
 import os
 
 import mlflow
@@ -20,6 +21,9 @@ from openai import OpenAI
 # demande une clé. Sans ces variables, un Ollama local, avec les anciens noms OLLAMA_*.
 URL_LLM = os.getenv("LLM_BASE_URL") or os.getenv("OLLAMA_BASE_URL") or "http://localhost:11434/v1"
 MODELE = os.getenv("LLM_MODEL") or os.getenv("OLLAMA_MODEL") or "gemma4:e4b"
+# Réglages propres au serveur, en JSON. Exemple, pour couper la réflexion d'un modèle servi par
+# llama.cpp ou vLLM : {"chat_template_kwargs": {"enable_thinking": false}}
+OPTIONS = json.loads(os.getenv("LLM_OPTIONS") or "{}")
 # Les prompts et les modèles partagent les mêmes noms : celui-ci doit rester distinct
 PROMPT = "assistant-wine-prompt"
 
@@ -55,6 +59,7 @@ def repondre(question):
         model=MODELE,
         # Le plus reproductible possible : deux évaluations restent comparables
         temperature=0,
+        extra_body=OPTIONS,
         messages=[
             {"role": "system", "content": prompt.format(fiche=fiche)},
             {"role": "user", "content": question},
