@@ -2,8 +2,8 @@
 genai_example.py - Le parcours complet d'un assistant LLM
 =========================================================
 
-Du prompt versionné à l'assistant prêt à servir, avec un modèle local servi par Ollama
-(aucune clé payante). Le code de l'assistant est dans assistant_modele.py :
+Du prompt versionné à l'assistant prêt à servir, avec un modèle servi par n'importe quel
+serveur compatible OpenAI, local par exemple (aucune clé payante). Le code de l'assistant est dans assistant_modele.py :
 - mlflow.genai.register_prompt() : le prompt est versionné et porte un alias
 - mlflow.pyfunc.log_model() : l'assistant devient un Logged Model
 - mlflow.openai.autolog() et @mlflow.trace : chaque réponse devient une trace
@@ -14,18 +14,22 @@ Du prompt versionné à l'assistant prêt à servir, avec un modèle local servi
 
 Prérequis:
 ---------
-Un serveur Ollama joignable depuis le conteneur runner, avec le modèle
-OLLAMA_MODEL installé (voir la section GenAI du tutoriel).
+Un serveur de modèles joignable depuis le conteneur runner : LLM_BASE_URL, LLM_MODEL et,
+s'il en demande une, LLM_API_KEY (voir la section GenAI du tutoriel).
 
 Exécution:
 ---------
-docker compose exec -e OLLAMA_BASE_URL=http://ollama-central:11434/v1 runner python genai_example.py
+docker compose exec -e LLM_BASE_URL=http://llm-central:8080/v1 -e LLM_MODEL=chat -e LLM_API_KEY \
+    runner python genai_example.py
+Avec Ollama : -e OLLAMA_BASE_URL=http://ollama-central:11434/v1 et OLLAMA_MODEL suffisent
 
 Interface MLflow:
 ----------------
 Mode "GenAI" sur http://localhost:5000 : menu "Prompts", et dans l'expérience
 "genai-assistant" les onglets "Traces" et "Evaluation runs"
 """
+
+import os
 
 import mlflow
 from mlflow.entities import Feedback
@@ -34,7 +38,8 @@ from mlflow.genai.scorers import Correctness, Guidelines, scorer
 from assistant_modele import MODELE, PROMPT, repondre
 from sklearn_example import configurer_mlflow
 
-JUGE = f"openai:/{MODELE}"
+# Par défaut le modèle se note lui-même : assez pour voir la mécanique, pas pour mesurer
+JUGE = f"openai:/{os.getenv('LLM_JUDGE') or MODELE}"
 
 # Une variable s'écrit entre doubles accolades
 TEMPLATE = "Réponds en français, en une phrase, d'après cette fiche : {{fiche}}"

@@ -6,26 +6,32 @@ Un petit assistant répond à des questions sur le dataset Wine à partir de fic
 MLflow enregistre ce fichier tel quel ("models from code") : l'assistant se sert ensuite
 comme n'importe quel modèle. Il est utilisé par genai_example.py.
 
-Le LLM est servi par Ollama, en local (aucune clé payante), et le prompt vient du
-registre de prompts : le changer ne demande pas de redéployer le code.
+Le LLM vient de n'importe quel serveur compatible OpenAI (Ollama, LLM-Service, vLLM,
+llama.cpp...), et le prompt vient du registre de prompts : le changer ne demande pas de redéployer le code.
 """
 
+import json
 import os
 
 import mlflow
 from mlflow.entities import SpanType
 from openai import OpenAI
 
-MODELE = os.getenv("OLLAMA_MODEL", "gemma4:e4b")
+# N'importe quel serveur compatible OpenAI : LLM_BASE_URL, LLM_MODEL, et LLM_API_KEY s'il
+# demande une clé. Sans ces variables, un Ollama local, avec les anciens noms OLLAMA_*.
+URL_LLM = os.getenv("LLM_BASE_URL") or os.getenv("OLLAMA_BASE_URL") or "http://localhost:11434/v1"
+MODELE = os.getenv("LLM_MODEL") or os.getenv("OLLAMA_MODEL") or "gemma4:e4b"
+# Réglages propres au serveur, en JSON. Exemple, pour couper la réflexion d'un modèle servi par
+# llama.cpp ou vLLM : {"chat_template_kwargs": {"enable_thinking": false}}
+OPTIONS = json.loads(os.getenv("LLM_OPTIONS") or "{}")
 # Les prompts et les modèles partagent les mêmes noms : celui-ci doit rester distinct
 PROMPT = "assistant-wine-prompt"
 
-# Le juge de genai_example.py passe par LiteLLM, qui lit OPENAI_API_BASE ; le client
-# OpenAI lit OPENAI_BASE_URL. Ollama expose une API compatible et ignore la clé.
-URL_OLLAMA = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434/v1")
-os.environ["OPENAI_BASE_URL"] = URL_OLLAMA
-os.environ["OPENAI_API_BASE"] = URL_OLLAMA
-os.environ["OPENAI_API_KEY"] = "ollama"
+# Le client OpenAI lit OPENAI_BASE_URL, les juges OPENAI_API_BASE. Ollama ignore la clé, mais
+# le client en exige une. La clé reste dans l'environnement : elle n'est jamais enregistrée.
+os.environ["OPENAI_BASE_URL"] = URL_LLM
+os.environ["OPENAI_API_BASE"] = URL_LLM
+os.environ["OPENAI_API_KEY"] = os.getenv("LLM_API_KEY") or "ollama"
 
 FICHES = {
     "classes": "Le dataset Wine contient 3 classes de vins : class_0, class_1 et class_2.",
@@ -53,6 +59,7 @@ def repondre(question):
         model=MODELE,
         # Le plus reproductible possible : deux évaluations restent comparables
         temperature=0,
+        extra_body=OPTIONS,
         messages=[
             {"role": "system", "content": prompt.format(fiche=fiche)},
             {"role": "user", "content": question},
