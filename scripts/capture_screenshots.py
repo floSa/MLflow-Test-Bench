@@ -178,7 +178,7 @@ def capturer_modeles_generatifs(page, ids):
             pg.get_by_text("tuto-avec-secours").last.click()
             pg.get_by_placeholder("Type a message").first.fill("Explique en une phrase ce qu'est un juge LLM.")
             pg.get_by_role("button", name="Submit").click()
-            pg.wait_for_timeout(15000)
+            pg.wait_for_timeout(25000)
 
         capturer(page, f"{MLFLOW}/#/experiments/{ids['genai-comparaison']}/playground", "36-playground", avant=essayer)
     if "genai-conversation" in ids:

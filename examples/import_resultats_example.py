@@ -9,14 +9,17 @@ attachée à cette trace. Aucun modèle n'est appelé et rien n'est noté à nou
 - mlflow.log_feedback() : la note, avec le nom de l'outil qui l'a donnée
 - mlflow.log_metrics() : les totaux du run
 
-Deux formats lus :
+Quatre formats lus :
 - générique : un .jsonl, une ligne par réponse (voir resultats_exemple.jsonl)
 - promptfoo : le fichier de « promptfoo eval --output resultats.json »
+- deepeval : le fichier .json d'un essai de DeepEval
+- evalscope : le dossier de sortie d'EvalScope, avec predictions/ et reviews/
 
 Exécution:
 ---------
 docker compose exec runner python import_resultats_example.py resultats_exemple.jsonl
 docker compose exec runner python import_resultats_example.py --format promptfoo resultats.json
+docker compose exec runner python import_resultats_example.py --format evalscope outputs/20261228_120000
 
 Interface MLflow:
 ----------------
@@ -67,7 +70,52 @@ def lire_promptfoo(chemin):
     return lignes
 
 
-FORMATS = {"generique": lire_generique, "promptfoo": lire_promptfoo}
+def lire_deepeval(chemin):
+    """Un fichier par essai. Le modèle et le passage n'y sont que si l'essai les a déclarés."""
+    essai = json.loads(chemin.read_text(encoding="utf-8"))
+    reglages = essai.get("hyperparameters") or {}
+    return [{
+        "outil": "deepeval",
+        "modele": reglages.get("modele") or reglages.get("model") or essai.get("identifier") or "inconnu",
+        "passage": int(reglages.get("passage", 1)),
+        "id": cas["name"],
+        "question": cas["input"],
+        "reponse": cas.get("actualOutput"),
+        "secondes": cas.get("completionTime"),
+        "jetons_lus": cas.get("inputTokenCount"),
+        "jetons_ecrits": cas.get("outputTokenCount"),
+        "cout": cas.get("tokenCost") or None,
+        "notes": {m["name"]: {"valeur": m["score"], "raison": m.get("reason") or ""}
+                  for m in cas["metricsData"] if m.get("score") is not None},
+    } for cas in essai["testCases"]]
+
+
+def lire_evalscope(dossier):
+    """Deux fichiers par jeu de questions : les réponses d'un côté, les notes de l'autre."""
+    lignes = []
+    for fichier in sorted(dossier.glob("reviews/*/*.jsonl")):
+        reponses = {p["index"]: p for p in lire_generique(dossier / "predictions" / fichier.relative_to(dossier / "reviews"))}
+        for avis in lire_generique(fichier):
+            sortie, score = reponses[avis["index"]]["model_output"], avis["sample_score"]["score"]
+            usage = sortie.get("usage") or {}
+            lignes.append({
+                "outil": "evalscope",
+                "modele": fichier.parent.name,
+                "id": (avis["sample_score"].get("sample_metadata") or {}).get("id") or f"{fichier.stem}-{avis['index']}",
+                "question": avis["messages"][-1]["content"],
+                "reponse": score["prediction"],
+                "erreur": sortie.get("error"),
+                "secondes": sortie.get("time"),
+                "jetons_lus": usage.get("input_tokens"),
+                "jetons_ecrits": usage.get("output_tokens"),
+                "notes": {nom: {"valeur": v, "raison": score.get("explanation") or ""} for nom, v in score["value"].items()},
+            })
+    return lignes
+
+
+FORMATS = {
+    "generique": lire_generique, "promptfoo": lire_promptfoo, "deepeval": lire_deepeval, "evalscope": lire_evalscope,
+}
 
 
 def importer_ligne(r):
