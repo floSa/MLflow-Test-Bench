@@ -15,6 +15,12 @@ jobs:
       - name: Démarrer la stack
         run: |
           cp .env.example .env
+          # Le faux LLM de la CI répond en http, sur le réseau Docker : la passerelle le refuse sinon
+          {
+            echo "MLFLOW_CRYPTO_KEK_PASSPHRASE=phrase-de-la-ci"
+            echo "MLFLOW_GATEWAY_API_BASE_ALLOWED_SCHEMES=http,https"
+            echo "MLFLOW_GATEWAY_API_BASE_ALLOW_PRIVATE_IPS=true"
+          } >> .env
           docker compose up -d --build
 
       - name: Lancer les exemples
@@ -43,6 +49,21 @@ jobs:
           sleep 2
           docker compose exec -T -e OLLAMA_BASE_URL=http://localhost:11434/v1 runner python genai_example.py
           curl -sf "http://localhost:5000/api/2.0/mlflow/registered-models/alias?name=assistant-wine&alias=champion"
+
+      # Réponses enregistrées : aucun modèle, et le script échoue s'il ne retrouve pas 46 et 57
+      - name: Rejouer le cas commun et l'import de résultats
+        run: |
+          docker compose exec -T runner python cas_commun_example.py
+          docker compose exec -T runner python import_resultats_example.py resultats_exemple.jsonl
+
+      - name: Lancer les autres exemples GenAI avec le faux LLM
+        run: |
+          faux() { docker compose exec -T -e LLM_BASE_URL=http://runner:11434/v1 -e LLM_MODEL=chat -e LLM_JUDGE=faux runner "$@"; }
+          faux python comparaison_example.py chat gemma-4-e4b --passages 1
+          faux python juges_example.py --limite 5
+          faux python conversation_example.py
+          faux python passerelle_example.py
+          faux pytest -q -p no:cacheprovider test_assistant.py
 
       - name: Vérifier qu'un modèle mauvais ne devient pas champion
         run: |

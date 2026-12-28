@@ -47,12 +47,12 @@ def lire_promptfoo(chemin):
     lignes = []
     for r in json.loads(chemin.read_text(encoding="utf-8"))["results"]["results"]:
         reponse, avis = r.get("response") or {}, r.get("gradingResult") or {}
-        jetons = reponse.get("tokenUsage") or {}
+        jetons = r.get("tokenUsage") or reponse.get("tokenUsage") or {}
         sortie = reponse.get("output")
         lignes.append({
             "outil": "promptfoo",
             "modele": r["provider"].get("label") or r["provider"]["id"],
-            "id": str(r["testIdx"]),
+            "id": r["testCase"].get("description") or str(r["testIdx"]),
             "passage": r.get("repeatIndex", 0) + 1,
             "question": r["vars"],
             "reponse": sortie if isinstance(sortie, str) else json.dumps(sortie, ensure_ascii=False),
@@ -60,8 +60,9 @@ def lire_promptfoo(chemin):
             "secondes": (r.get("latencyMs") or 0) / 1000 or None,
             "jetons_lus": jetons.get("prompt"),
             "jetons_ecrits": jetons.get("completion"),
-            "cout": r.get("cost"),
-            "notes": {"reussi": {"valeur": r["success"], "raison": avis.get("reason") or ""}},
+            "cout": r.get("cost") or None,  # promptfoo écrit 0 quand il ne connaît pas le prix
+            "notes": {"reussi": {"valeur": r["success"], "raison": avis.get("reason") or ""}}
+            | {nom: {"valeur": note} for nom, note in (r.get("namedScores") or {}).items()},
         })
     return lignes
 

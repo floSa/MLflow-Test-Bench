@@ -40,7 +40,7 @@ from mlflow.genai.scorers import (
     RegexMatch,
     RelevanceToQuery,
     ResponseLength,
-
+    agg_all,
     scorer,
 )
 
@@ -141,6 +141,7 @@ def main():
             print(f"{juge:<14} {dict(comptes)}")
 
     print("\n--- Plusieurs juges, un seul avis ---")
+    # agg_all : un seul refus suffit, pour qu'un juge trop indulgent ne décide pas seul
     ensemble = make_scorer_ensemble(
         name="avis_commun", scorers=[correctness, bon_chiffre], ensemble_fn=agg_all
     )

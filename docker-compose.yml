@@ -267,6 +267,9 @@ services:
       # Exécuteur de tâches du serveur (évaluation en ligne des traces) : plus
       # de 1 Gio de RAM pour une fonction que le tutoriel n'utilise pas
       MLFLOW_SERVER_ENABLE_JOB_EXECUTION: ${MLFLOW_SERVER_ENABLE_JOB_EXECUTION:-false}
+      # Les juges lancés par le serveur appellent sa propre passerelle : par défaut avec
+      # l'adresse 0.0.0.0, que MLFLOW_SERVER_ALLOWED_HOSTS refuse
+      MLFLOW_GATEWAY_URI: http://localhost:5000
       # Passerelle vers les modèles : phrase qui chiffre les clés gardées en base. Par défaut,
       # seules les adresses https publiques sont acceptées (voir .env.example)
       MLFLOW_CRYPTO_KEK_PASSPHRASE: ${MLFLOW_CRYPTO_KEK_PASSPHRASE:-}
