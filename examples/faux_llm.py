@@ -2,14 +2,14 @@
 faux_llm.py - Un faux LLM pour la CI
 ====================================
 
-Répond comme l'API d'Ollama, sans modèle : la CI vérifie ainsi tout le parcours de
-genai_example.py en quelques secondes. Les notes des juges n'ont donc aucune valeur ici :
+Répond comme un serveur compatible OpenAI, sans modèle : la CI vérifie ainsi les exemples
+GenAI en quelques secondes. Les notes des juges n'ont donc aucune valeur ici :
 ce serveur contrôle la mécanique, pas la qualité d'un assistant.
 
 Exécution:
 ---------
 docker compose exec -d runner python faux_llm.py
-docker compose exec -e OLLAMA_BASE_URL=http://localhost:11434/v1 runner python genai_example.py
+docker compose exec -e LLM_BASE_URL=http://localhost:11434/v1 runner python genai_example.py
 """
 
 import json
@@ -28,6 +28,9 @@ def repondre(messages):
 class Serveur(BaseHTTPRequestHandler):
     def do_POST(self):
         corps = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        texte = repondre(corps["messages"])
+        lus = sum(len(str(m["content"]).split()) for m in corps["messages"])
+        ecrits = len(texte.split())
         contenu = json.dumps({
             "id": "faux",
             "object": "chat.completion",
@@ -36,9 +39,10 @@ class Serveur(BaseHTTPRequestHandler):
             "choices": [{
                 "index": 0,
                 "finish_reason": "stop",
-                "message": {"role": "assistant", "content": repondre(corps["messages"])},
+                "message": {"role": "assistant", "content": texte},
             }],
-            "usage": {"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
+            # Des mots, pas des jetons : assez pour vérifier les compteurs
+            "usage": {"prompt_tokens": lus, "completion_tokens": ecrits, "total_tokens": lus + ecrits},
         }).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
